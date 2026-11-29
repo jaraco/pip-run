@@ -61,14 +61,18 @@ class DepsReader:
         return next(filter(None, results), Dependencies())
 
     @classmethod
-    @suppress(Exception)
     def _try_read(cls, script_path: pathlib.Path):
         """
         Attempt to load the dependencies from the script,
-        but return None if unsuccessful.
+        ignoring unsupported inputs while reporting malformed requirements.
         """
-        reader = cls.load(script_path)
-        return reader.maybe_infer(reader.read())
+        try:
+            reader = cls.load(script_path)
+            return reader.maybe_infer(reader.read())
+        except packaging.requirements.InvalidRequirement:
+            raise
+        except Exception:
+            return None
 
     @classmethod
     @abc.abstractmethod

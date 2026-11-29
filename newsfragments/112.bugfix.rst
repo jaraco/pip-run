@@ -1,0 +1,1 @@
+Report invalid requirement strings in ``__requires__`` instead of silently dropping all script dependencies.
