@@ -8,6 +8,7 @@ import zipfile
 
 import jaraco.path
 import nbformat
+import packaging.requirements
 import pytest
 
 from pip_run import deps, scripts
@@ -99,6 +100,12 @@ class TestSourceDepsReader:
         )
         reqs = scripts.DepsReader(script).read()
         assert reqs == ['foo==3.1']
+
+    def test_search_invalid_declared_requirement(self, tmp_path):
+        script = tmp_path / 'example.py'
+        script.write_text("""__requires__ = ['valid', 'broken; extra="test"']""")
+        with pytest.raises(packaging.requirements.InvalidRequirement, match='broken'):
+            scripts.DepsReader.search([str(script)])
 
     def test_search_long_parameter(self):
         """
