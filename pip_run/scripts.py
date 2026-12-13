@@ -106,7 +106,8 @@ class DepsReader:
         )
 
     def read(self):
-        return self.read_toml() or self.read_python()
+        toml = self.read_toml()
+        return self.read_python() if toml.inferred else toml
 
     def read_toml(self):
         r"""
@@ -134,7 +135,8 @@ class DepsReader:
         block = more_itertools.only(
             blocks, too_long=ValueError(f'Multiple {name} blocks found')
         )
-        return Dependencies.load(self._deps_from_toml(block) or [])
+        reqs = self._deps_from_toml(block)
+        return Dependencies.load([...] if reqs is None else reqs)
 
     @staticmethod
     @pass_none
