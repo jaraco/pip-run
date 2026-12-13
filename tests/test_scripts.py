@@ -109,6 +109,58 @@ class TestSourceDepsReader:
         params = ['-c', command]
         scripts.DepsReader.search(params)
 
+    @pytest.mark.parametrize(
+        'block',
+        [
+            '# /// script\n# dependencies = []\n# ///\n',
+            '# /// script\n# requires-python = ">=3.11"\n# ///\n',
+            '# /// script\n# ///\n',
+        ],
+        ids=['empty-deps', 'omitted-deps', 'empty-block'],
+    )
+    def test_toml_empty_or_omitted_deps_disables_inference(
+        self, block, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(
+            scripts.DepsReader,
+            'infer',
+            lambda self: pytest.fail('unexpected dependency inference'),
+        )
+        for body in ('import cowsay\n', '__requires__ = ["foo"]\nimport cowsay\n'):
+            script = f'{block}{body}'
+            reqs = scripts.DepsReader(script).read()
+            assert reqs == []
+            assert reqs.inferred is False
+
+            path = tmp_path / 'script.py'
+            path.write_text(script, encoding='utf-8')
+            assert scripts.DepsReader.try_read(path) == []
+
+    def test_non_script_toml_block_falls_back_to_python(self):
+        script = textwrap.dedent(
+            """
+            # /// pyproject
+            # dependencies = ["ignored"]
+            # ///
+            __requires__ = ['foo']
+            """
+        )
+        reqs = scripts.DepsReader(script).read()
+        assert reqs == ['foo']
+        assert reqs.inferred is False
+
+        no_requires = textwrap.dedent(
+            """
+            # /// pyproject
+            # dependencies = ["ignored"]
+            # ///
+            import cowsay
+            """
+        )
+        inferred_reqs = scripts.DepsReader(no_requires).read()
+        assert inferred_reqs == []
+        assert inferred_reqs.inferred is True
+
 
 class TestNotebookDepsReader:
     @pytest.fixture
@@ -159,6 +211,19 @@ class TestNotebookDepsReader:
         notebook_factory.write()
         reqs = scripts.DepsReader.try_read(notebook_factory.path)
         assert reqs == ['matplotlib']
+
+    def test_toml_empty_deps_disables_inference(self, notebook_factory, monkeypatch):
+        monkeypatch.setattr(
+            scripts.NotebookDepsReader,
+            'infer',
+            lambda self: pytest.fail('unexpected dependency inference'),
+        )
+        notebook_factory.add_code(
+            '# /// script\n# dependencies = []\n# ///\n__requires__ = ["matplotlib"]\n'
+        )
+        notebook_factory.add_code('import cowsay')
+        notebook_factory.write()
+        assert scripts.DepsReader.try_read(notebook_factory.path) == []
 
 
 def _minimal_wheel(path, name):
