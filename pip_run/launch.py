@@ -110,6 +110,23 @@ def infer_cmd(params):
     return _strip_bang(params) or [sys.executable] + params
 
 
+def _resolve_target_executable(target, cmd):
+    if os.name != 'nt' or not cmd or isinstance(cmd, (str, bytes, os.PathLike)):
+        return cmd
+
+    name = os.fsdecode(cmd[0])
+    if not name or ':' in name or pathlib.PureWindowsPath(name).name != name:
+        return cmd
+
+    # Windows CreateProcess does not use PATH from the child environment.
+    # Resolve only installed launchers; leave other commands to Popen.
+    filename = name if name.lower().endswith('.exe') else name + '.exe'
+    candidate = target / 'bin' / filename
+    if candidate.is_file():
+        return [os.fspath(candidate.absolute()), *cmd[1:]]
+    return cmd
+
+
 def with_path(target: pathlib.Path, cmd):
     """
     Launch cmd with target on the path
@@ -119,4 +136,5 @@ def with_path(target: pathlib.Path, cmd):
         pass  # pragma: no cover
 
     signal.signal(signal.SIGINT, null_handler)
+    cmd = _resolve_target_executable(target, cmd)
     return subprocess.Popen(cmd, env=_setup_env(target)).wait()
